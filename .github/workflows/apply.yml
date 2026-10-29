@@ -1,0 +1,32 @@
+name: Apply platform
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: platform-apply
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: self-hosted
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check bootstrap secret
+        run: |
+          kubectl get secret mysql-root -n bogunoz-services-thermo >/dev/null 2>&1 || {
+            echo "::error::Brak sekretu mysql-root w namespace bogunoz-services-thermo. Zobacz README, sekcja Bootstrap."
+            exit 1
+          }
+
+      - name: Apply manifests
+        run: kubectl apply -k manifests/
+
+      - name: Wait for MySQL
+        run: kubectl rollout status statefulset/mysql -n bogunoz-services-thermo --timeout=300s
