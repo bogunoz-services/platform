@@ -1,6 +1,0 @@
-.env
-.env.*
-*.secret.yaml
-secret.yaml
-.idea/
-.DS_Store

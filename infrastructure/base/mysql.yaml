@@ -3,6 +3,9 @@ kind: PersistentVolumeClaim
 metadata:
   name: mysql-pvc
   namespace: bogunoz-services-thermo
+  annotations:
+    # Dane bazy nie mogą zniknąć przez pomyłkę w repo
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes: ["ReadWriteOnce"]
   resources:
@@ -31,8 +34,8 @@ spec:
           ports:
             - containerPort: 3306
           env:
-            # Tylko hasło roota. Bazy i użytkownicy serwisów powstają
-            # przez scripts/create-db.sh (workflow "Create service database").
+            # Tylko hasło roota (sekret tworzony ręcznie: scripts/bootstrap-secrets.sh).
+            # Bazy i użytkownicy serwisów: scripts/create-db.sh
             - name: MYSQL_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -47,7 +50,9 @@ spec:
               mountPath: /var/lib/mysql
           readinessProbe:
             exec:
-              command: ["mysqladmin", "ping", "-h", "localhost"]
+              # TCP (127.0.0.1), nie gniazdo: tymczasowy serwer z inicjalizacji
+              # działa bez sieci, więc pod nie zgłasza gotowości przedwcześnie
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
             initialDelaySeconds: 15
             periodSeconds: 5
             timeoutSeconds: 5

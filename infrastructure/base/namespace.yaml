@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bogunoz-services-thermo
+  annotations:
+    # Flux nigdy nie usuwa namespace'u, nawet gdyby zniknął z repo
+    kustomize.toolkit.fluxcd.io/prune: disabled
