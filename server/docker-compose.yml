@@ -1,0 +1,104 @@
+# Część serwerowa DAQS: bazy danych i platformy danych dla aplikacji desktopowej w trybie
+# "Connect to a server". Instalacja: ./install.sh (szczegóły w README.md obok).
+#
+# Obrazy platform są budowane na serwerze prosto z publicznych repozytoriów GitHuba
+# (wersja: SERVICES_REF w .env, ustawiana przez install.sh z pliku VERSION),
+# więc serwer nie potrzebuje klonów ani rejestru obrazów.
+#
+# Na zewnątrz wystawiony jest tylko Caddy (80/443). Pod adresem serwera:
+#   /data-platform/...  -> data-platform-service  (pomiary DAQS)
+#   /ptr-platform/...   -> ptr-platform-service   (dopasowania PTR)
+# Ten układ zna aplikacja desktopowa (portal/src-tauri/src/settings.rs).
+
+name: daqs-server
+
+x-auth-env: &auth-env
+  FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?set FIREBASE_PROJECT_ID in .env}
+  AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:-}
+  AUTH_ALLOWED_DOMAINS: ${AUTH_ALLOWED_DOMAINS:-}
+
+x-platform-healthcheck: &platform-healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+  interval: 10s
+  timeout: 3s
+  retries: 12
+  start_period: 20s
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: daq6510
+      MYSQL_USER: daqs
+      MYSQL_PASSWORD: ${DAQS_DB_PASSWORD:?set DAQS_DB_PASSWORD in .env}
+      # druga baza: mysql-init/01-ptr-database.sh (tylko przy pierwszym starcie wolumenu)
+      PTR_DB_NAME: ptr
+      PTR_DB_USER: ptr
+      PTR_DB_PASSWORD: ${PTR_DB_PASSWORD:?set PTR_DB_PASSWORD in .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  data-platform-service:
+    build: https://github.com/bogunoz-services/daqs.git#${SERVICES_REF:?set SERVICES_REF in .env}:data-platform-service
+    image: daqs-server/data-platform-service:${SERVICES_REF:?set SERVICES_REF in .env}
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: daq6510
+      DB_USER: daqs
+      DB_PASSWORD: ${DAQS_DB_PASSWORD}
+      SEED_DEV_DATA: "0"
+      <<: *auth-env
+    healthcheck: *platform-healthcheck
+
+  ptr-platform-service:
+    build: https://github.com/bogunoz-services/ptr-analysis.git#${SERVICES_REF:?set SERVICES_REF in .env}:ptr-platform-service
+    image: daqs-server/ptr-platform-service:${SERVICES_REF:?set SERVICES_REF in .env}
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ptr
+      DB_USER: ptr
+      DB_PASSWORD: ${PTR_DB_PASSWORD}
+      <<: *auth-env
+    healthcheck: *platform-healthcheck
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      data-platform-service:
+        condition: service_healthy
+      ptr-platform-service:
+        condition: service_healthy
+    environment:
+      DAQS_SITE_ADDRESS: ${DAQS_SITE_ADDRESS:?set DAQS_SITE_ADDRESS in .env}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mysql_data:
+  caddy_data:
+  caddy_config:
