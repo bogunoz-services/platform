@@ -1,0 +1,25 @@
+# Brama DAQS. Adres z .env (DAQS_SITE_ADDRESS):
+#   daqs.example.edu        -> HTTPS z automatycznym certyfikatem Let's Encrypt
+#                              (domena musi wskazywać na serwer, porty 80 i 443 otwarte z internetu)
+#   http://192.168.1.20     -> bez szyfrowania, tylko w zaufanej sieci lokalnej
+{$DAQS_SITE_ADDRESS} {
+	encode gzip
+
+	# dokumentacja API nie jest potrzebna aplikacji, nie wystawiamy jej
+	@docs path /data-platform/docs* /data-platform/redoc* /data-platform/openapi.json /ptr-platform/docs* /ptr-platform/redoc* /ptr-platform/openapi.json
+	# bloki handle wykluczają się w kolejności zapisu, więc ten musi być pierwszy
+	handle @docs {
+		respond 404
+	}
+
+	# handle_path obcina prefiks: /data-platform/health -> /health
+	handle_path /data-platform/* {
+		reverse_proxy data-platform-service:8000
+	}
+	handle_path /ptr-platform/* {
+		reverse_proxy ptr-platform-service:8000
+	}
+	handle {
+		respond "DAQS server. Enter this address in the DAQS application." 404
+	}
+}

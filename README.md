@@ -1,5 +1,7 @@
 # platform
 
+**Wydania aplikacji DAQS** (instalator macOS, paczka aktualizacji i instalator serwera) są publikowane w [Releases](https://github.com/bogunoz-services/platform/releases) tego repozytorium. Instalacja części serwerowej przez Docker Compose: [server/README.md](server/README.md). Poniżej opisana jest konfiguracja klastra k8s (Flux).
+
 Repozytorium konfiguracji (GitOps) dla serwisów w namespace `bogunoz-services-thermo`. Klastry synchronizuje **Flux**: każdy klaster obserwuje swój katalog w `clusters/` i sam stosuje to, co w nim jest. Nie ma CI/CD. Obrazy budujemy ręcznie.
 
 Repo zawiera manifesty wszystkich serwisów (wersje obrazów też). Repa serwisów (`daqs`, `ptr-fitting`, `auth`, `portal`) mają tylko kod i Dockerfile.
